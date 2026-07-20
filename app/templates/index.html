@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#12683a">
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="stylesheet" href="/static/app.css?v=1">
+  <title>Jan Bos Weekrapport</title>
+</head>
+<body>
+<main class="sheet">
+  <header>
+    <img src="/static/images/jan-bos-logo.png" alt="Jan Bos">
+    <div><h1>Weekrapport</h1><p>024 - 388 6392<br>info@janbosschilderwerken.nl</p></div>
+  </header>
+  <form id="reportForm">
+    <section class="grid two">
+      <label>Opdrachtgever<input name="opdrachtgever" required></label>
+      <label>Weeknummer<input name="weeknummer" type="number" min="1" max="53"></label>
+      <label>Opdrachtnummer<input name="opdrachtnummer"></label>
+      <label>Datum<input name="datum" type="date"></label>
+      <label>Object<input name="object"></label>
+      <label>Voorman<input name="voorman"></label>
+    </section>
+
+    <section>
+      <h2>Betreft</h2>
+      <div class="checks">
+        <label><input type="checkbox" name="betreft" value="Onderhoud"> Onderhoud</label>
+        <label><input type="checkbox" name="betreft" value="Klantenwerk"> Klantenwerk</label>
+        <label><input type="checkbox" name="betreft" value="Nieuwbouw"> Nieuwbouw</label>
+        <label><input type="checkbox" name="betreft" value="Renovatie"> Renovatie</label>
+        <label><input type="checkbox" name="betreft" value="Beglazing"> Beglazing</label>
+        <label><input type="checkbox" name="betreft" value="Regie"> Regie</label>
+        <label><input type="checkbox" name="betreft" value="Binnenwerk"> Binnenwerk</label>
+        <label><input type="checkbox" name="betreft" value="Buitenwerk"> Buitenwerk</label>
+      </div>
+    </section>
+
+    <section><h2>Materiaal</h2><textarea name="materiaal" rows="7" placeholder="Gebruikte materialen..."></textarea></section>
+
+    <section>
+      <div class="section-head"><h2>Werknemers en uren</h2><button type="button" class="secondary" id="addEmployee">+ Werknemer</button></div>
+      <div id="employees"></div>
+      <div class="totals">
+        <label>Uren vorige week<input name="uren_vorige_week" type="number" step="0.25" min="0" value="0"></label>
+        <div>Uren deze week<strong id="weekTotal">0</strong></div>
+        <div>Uren totaal<strong id="grandTotal">0</strong></div>
+      </div>
+    </section>
+
+    <section><h2>Opmerking / meerwerk</h2><textarea name="opmerkingen" rows="5"></textarea></section>
+
+    <section>
+      <h2>Handtekening</h2>
+      <canvas id="signature" aria-label="Handtekeningvak"></canvas>
+      <button type="button" class="secondary" id="clearSignature">Handtekening wissen</button>
+    </section>
+
+    <button class="submit" type="submit">Weekrapport verzenden</button>
+    <p id="message" role="status"></p>
+  </form>
+</main>
+<script src="/static/app.js?v=1"></script>
+</body>
+</html>
