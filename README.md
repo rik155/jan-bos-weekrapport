@@ -1,21 +1,17 @@
-# Jan Bos Weekrapport
+# Jan Bos Weekrapport - SMTP diagnose en fallback
 
-Digitale weekrapport-app voor Jan Bos Glas en Schilderwerken.
+Deze versie gebruikt dezelfde SMTP-gegevens als de Glaszetter-app en probeert achtereenvolgens:
 
-## Functies
-- Alle velden van het papieren weekrapport
-- Meerdere werknemers en uren per dag
-- Automatische urentotalen
-- Handtekening met vinger of stylus
-- Excel-weekrapport met logo en handtekening
-- Verzenden via Brevo API
-- PWA voor telefoon en tablet
+1. de ingestelde SMTP-poort (normaal 587 met STARTTLS);
+2. poort 2525 met STARTTLS;
+3. poort 465 met SSL.
 
-## Render
-Maak een nieuwe Web Service vanuit deze repository. Dockerfile wordt automatisch gebruikt.
+In Render Logs wordt iedere stap zichtbaar gemaakt. Bij een fout wordt de volledige Python traceback gelogd.
 
-Environment variables:
-- `BREVO_API_KEY`
-- `MAIL_FROM`
-- `MAIL_TO`
-- `MAIL_FROM_NAME`
+Benodigde Environment Variables:
+
+- DEFAULT_EXPORT_EMAIL
+- SMTP_HOST
+- SMTP_PORT
+- SMTP_USERNAME
+- SMTP_PASSWORD

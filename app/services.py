@@ -134,7 +134,7 @@ def create_excel(data: WeekrapportInput) -> Path:
 
 
 def send_email(path: Path, data: WeekrapportInput) -> bool:
-    """Verstuur het weekrapport via dezelfde SMTP-instellingen als de Glaszetter-app."""
+    """Verstuur het weekrapport via SMTP met uitgebreide logging en fallback-poorten."""
     if not settings.smtp_host.strip():
         raise RuntimeError("SMTP_HOST ontbreekt in Render Environment")
     if not settings.smtp_username.strip():
@@ -159,37 +159,60 @@ def send_email(path: Path, data: WeekrapportInput) -> bool:
         f"Voorman: {data.voorman}\n\n"
         "Het Excel-weekrapport is bijgevoegd."
     )
+
+    print(f"Bijlage lezen: {path} ({path.stat().st_size} bytes)", flush=True)
     msg.add_attachment(
         path.read_bytes(),
         maintype="application",
         subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         filename=path.name,
     )
+    print(f"E-mail opgebouwd: {len(msg.as_bytes())} bytes", flush=True)
 
-    last_error: Exception | None = None
-    for attempt in range(1, 3):
+    host = settings.smtp_host.strip()
+    configured_port = int(settings.smtp_port)
+    methods = []
+    methods.append(("starttls", configured_port))
+    if configured_port != 2525:
+        methods.append(("starttls", 2525))
+    if configured_port != 465:
+        methods.append(("ssl", 465))
+
+    errors = []
+    for method, port in methods:
         try:
-            print(
-                f"SMTP poging {attempt}: verbinden met {settings.smtp_host}:{settings.smtp_port} "
-                f"van={sender} naar={recipient} bestand={path.name}",
-                flush=True,
-            )
-            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=90) as smtp:
-                smtp.ehlo()
-                print("SMTP verbonden", flush=True)
-                if settings.smtp_use_tls:
-                    smtp.starttls()
-                    smtp.ehlo()
-                    print("SMTP TLS actief", flush=True)
-                smtp.login(settings.smtp_username, settings.smtp_password)
-                print("SMTP login gelukt", flush=True)
-                smtp.send_message(msg)
-                print("SMTP bevestigd: bericht geaccepteerd door mailserver", flush=True)
-            return True
-        except (TimeoutError, socket.timeout, smtplib.SMTPException, OSError) as exc:
-            last_error = exc
-            print(f"SMTP poging {attempt} mislukt: {type(exc).__name__}: {exc}", flush=True)
-            if attempt < 2:
-                time.sleep(3)
+            print(f"SMTP stap 1: verbinden host={host} poort={port} methode={method}", flush=True)
+            if method == "ssl":
+                smtp = smtplib.SMTP_SSL(host, port, timeout=30)
+            else:
+                smtp = smtplib.SMTP(host, port, timeout=30)
 
-    raise RuntimeError(f"SMTP verzenden mislukt na 2 pogingen: {last_error}")
+            with smtp:
+                print(f"SMTP stap 2: verbinding gemaakt op poort {port}", flush=True)
+                code, response = smtp.ehlo()
+                print(f"SMTP stap 3: EHLO code={code} reactie={response!r}", flush=True)
+
+                if method == "starttls":
+                    print("SMTP stap 4: STARTTLS starten", flush=True)
+                    smtp.starttls()
+                    code, response = smtp.ehlo()
+                    print(f"SMTP stap 5: TLS actief, EHLO code={code}", flush=True)
+
+                print(f"SMTP stap 6: inloggen als {settings.smtp_username}", flush=True)
+                smtp.login(settings.smtp_username, settings.smtp_password)
+                print("SMTP stap 7: login gelukt", flush=True)
+
+                print("SMTP stap 8: bericht verzenden", flush=True)
+                refused = smtp.send_message(msg)
+                if refused:
+                    raise RuntimeError(f"Mailserver weigerde ontvangers: {refused}")
+                print(f"SMTP bevestigd via poort {port}: bericht geaccepteerd", flush=True)
+                return True
+        except Exception as exc:
+            detail = f"{method}:{port} -> {type(exc).__name__}: {exc}"
+            errors.append(detail)
+            print(f"SMTP fout: {detail}", flush=True)
+            import traceback
+            traceback.print_exc()
+
+    raise RuntimeError("Alle SMTP-pogingen mislukt: " + " | ".join(errors))

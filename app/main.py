@@ -1,4 +1,5 @@
 import json
+import traceback
 from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -54,7 +55,9 @@ def submit(data: WeekrapportInput, db: Session = Depends(get_db)):
         send_email(path, data)
         return {'ok': True, 'id': record.id, 'bestandsnaam': path.name}
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f'Verzenden mislukt: {exc}') from exc
+        print(f'WEEKRAPPORT FOUT: {type(exc).__name__}: {exc}', flush=True)
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f'Verzenden mislukt: {type(exc).__name__}: {exc}') from exc
 
 @app.get('/api/weekrapporten/{rapport_id}/download')
 def download(rapport_id: int, db: Session = Depends(get_db)):
