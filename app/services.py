@@ -1,7 +1,8 @@
 import base64, io, re
+from email.message import EmailMessage
+import smtplib
 from datetime import datetime
 from pathlib import Path
-import requests
 from openpyxl import Workbook
 from openpyxl.drawing.image import Image as XLImage
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -129,16 +130,52 @@ def create_excel(data: WeekrapportInput) -> Path:
     return path
 
 
-def send_email(path: Path, data: WeekrapportInput) -> None:
-    if not settings.brevo_api_key:
-        return
-    encoded=base64.b64encode(path.read_bytes()).decode('ascii')
-    payload={
-        'sender': {'name': settings.mail_from_name, 'email': settings.mail_from},
-        'to': [{'email': settings.mail_to}],
-        'subject': f'Weekrapport week {data.weeknummer} - {data.opdrachtgever}',
-        'htmlContent': f'<p>Nieuw weekrapport van <b>{data.opdrachtgever}</b>.</p><p>Object: {data.object}<br>Voorman: {data.voorman}</p>',
-        'attachment': [{'content': encoded, 'name': path.name}],
-    }
-    response=requests.post('https://api.brevo.com/v3/smtp/email',headers={'api-key':settings.brevo_api_key,'content-type':'application/json'},json=payload,timeout=30)
-    response.raise_for_status()
+def send_email(path: Path, data: WeekrapportInput) -> bool:
+    """Verstuur het weekrapport via dezelfde SMTP-methode als de Glaszetter-app."""
+    if not settings.smtp_host:
+        raise RuntimeError("SMTP_HOST ontbreekt in Render Environment")
+
+    recipient = settings.default_export_email.strip()
+    if not recipient:
+        raise RuntimeError("DEFAULT_EXPORT_EMAIL ontbreekt in Render Environment")
+
+    sender = settings.smtp_username.strip()
+    if not sender:
+        raise RuntimeError("SMTP_USERNAME ontbreekt in Render Environment")
+
+    msg = EmailMessage()
+    msg["Subject"] = f"Weekrapport week {data.weeknummer} - {data.opdrachtgever}"
+    msg["From"] = sender
+    msg["To"] = recipient
+    msg.set_content(
+        "Nieuw weekrapport.\n\n"
+        f"Opdrachtgever: {data.opdrachtgever}\n"
+        f"Opdrachtnummer: {data.opdrachtnummer}\n"
+        f"Object: {data.object}\n"
+        f"Weeknummer: {data.weeknummer}\n"
+        f"Datum: {data.datum}\n"
+        f"Voorman: {data.voorman}\n\n"
+        "Het Excel-weekrapport is bijgevoegd."
+    )
+
+    msg.add_attachment(
+        path.read_bytes(),
+        maintype="application",
+        subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        filename=path.name,
+    )
+
+    print(
+        f"SMTP verzenden: van={sender} naar={recipient} "
+        f"host={settings.smtp_host}:{settings.smtp_port} bijlagen=1",
+        flush=True,
+    )
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=45) as smtp:
+        if settings.smtp_use_tls:
+            smtp.starttls()
+        if settings.smtp_username:
+            smtp.login(settings.smtp_username, settings.smtp_password)
+        smtp.send_message(msg)
+
+    print("SMTP bevestigd: weekrapport geaccepteerd door mailserver", flush=True)
+    return True
