@@ -1,8 +1,10 @@
 import base64, io, re
-from email.message import EmailMessage
-import smtplib
 from datetime import datetime
 from pathlib import Path
+from email.message import EmailMessage
+import smtplib
+import socket
+import time
 from openpyxl import Workbook
 from openpyxl.drawing.image import Image as XLImage
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -130,19 +132,21 @@ def create_excel(data: WeekrapportInput) -> Path:
     return path
 
 
+
 def send_email(path: Path, data: WeekrapportInput) -> bool:
-    """Verstuur het weekrapport via dezelfde SMTP-methode als de Glaszetter-app."""
-    if not settings.smtp_host:
+    """Verstuur het weekrapport via dezelfde SMTP-instellingen als de Glaszetter-app."""
+    if not settings.smtp_host.strip():
         raise RuntimeError("SMTP_HOST ontbreekt in Render Environment")
+    if not settings.smtp_username.strip():
+        raise RuntimeError("SMTP_USERNAME ontbreekt in Render Environment")
+    if not settings.smtp_password:
+        raise RuntimeError("SMTP_PASSWORD ontbreekt in Render Environment")
 
     recipient = settings.default_export_email.strip()
     if not recipient:
         raise RuntimeError("DEFAULT_EXPORT_EMAIL ontbreekt in Render Environment")
 
     sender = settings.smtp_username.strip()
-    if not sender:
-        raise RuntimeError("SMTP_USERNAME ontbreekt in Render Environment")
-
     msg = EmailMessage()
     msg["Subject"] = f"Weekrapport week {data.weeknummer} - {data.opdrachtgever}"
     msg["From"] = sender
@@ -150,14 +154,11 @@ def send_email(path: Path, data: WeekrapportInput) -> bool:
     msg.set_content(
         "Nieuw weekrapport.\n\n"
         f"Opdrachtgever: {data.opdrachtgever}\n"
-        f"Opdrachtnummer: {data.opdrachtnummer}\n"
         f"Object: {data.object}\n"
         f"Weeknummer: {data.weeknummer}\n"
-        f"Datum: {data.datum}\n"
         f"Voorman: {data.voorman}\n\n"
         "Het Excel-weekrapport is bijgevoegd."
     )
-
     msg.add_attachment(
         path.read_bytes(),
         maintype="application",
@@ -165,17 +166,30 @@ def send_email(path: Path, data: WeekrapportInput) -> bool:
         filename=path.name,
     )
 
-    print(
-        f"SMTP verzenden: van={sender} naar={recipient} "
-        f"host={settings.smtp_host}:{settings.smtp_port} bijlagen=1",
-        flush=True,
-    )
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=45) as smtp:
-        if settings.smtp_use_tls:
-            smtp.starttls()
-        if settings.smtp_username:
-            smtp.login(settings.smtp_username, settings.smtp_password)
-        smtp.send_message(msg)
+    last_error: Exception | None = None
+    for attempt in range(1, 3):
+        try:
+            print(
+                f"SMTP poging {attempt}: verbinden met {settings.smtp_host}:{settings.smtp_port} "
+                f"van={sender} naar={recipient} bestand={path.name}",
+                flush=True,
+            )
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=90) as smtp:
+                smtp.ehlo()
+                print("SMTP verbonden", flush=True)
+                if settings.smtp_use_tls:
+                    smtp.starttls()
+                    smtp.ehlo()
+                    print("SMTP TLS actief", flush=True)
+                smtp.login(settings.smtp_username, settings.smtp_password)
+                print("SMTP login gelukt", flush=True)
+                smtp.send_message(msg)
+                print("SMTP bevestigd: bericht geaccepteerd door mailserver", flush=True)
+            return True
+        except (TimeoutError, socket.timeout, smtplib.SMTPException, OSError) as exc:
+            last_error = exc
+            print(f"SMTP poging {attempt} mislukt: {type(exc).__name__}: {exc}", flush=True)
+            if attempt < 2:
+                time.sleep(3)
 
-    print("SMTP bevestigd: weekrapport geaccepteerd door mailserver", flush=True)
-    return True
+    raise RuntimeError(f"SMTP verzenden mislukt na 2 pogingen: {last_error}")
